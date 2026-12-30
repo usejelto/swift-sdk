@@ -7,15 +7,15 @@ enum Backoff {
     /// and `next` clamps into it so a caller bug cannot exceed ±20% against the live endpoint.
     static let jitterRange: ClosedRange<Double> = 0.8...1.2
 
-    /// R4, R5's input half. `delay-seconds` is RFC 9110 §10.2.3: one or more ASCII digits and
+    /// `delay-seconds` is RFC 9110 §10.2.3: one or more ASCII digits and
     /// nothing else, after trimming HTTP OWS (ASCII space and tab). Empty or whitespace-only, or
-    /// absent, is `nil` (absent, never zero) — never zero. Leading zeros are legal (`"007"` -> 7).
+    /// absent, is `nil` (absent, never zero). Leading zeros are legal (`"007"` -> 7).
     /// The whole string is validated as digits-only before any accumulation, so a value that
     /// overflows partway through is never confused with one that was simply unparseable. Overflow
     /// in the accumulation, or in the seconds -> milliseconds conversion, returns `Int.max` rather
     /// than wrapping or saturating into a nonsense value. The return is milliseconds, UNCLAMPED —
     /// the clamp lives in `next` and in `headerNote`, because a function that clamped silently
-    /// could not tell its caller that R6's ceiling line is owed.
+    /// could not tell its caller that the ceiling line is owed.
     static func retryAfterMS(_ header: String?) -> Int? {
         guard let header else { return nil }
         let trimmed = Backoff.trimOWS(header)
@@ -47,7 +47,7 @@ enum Backoff {
         return msOverflow ? Int.max : ms
     }
 
-    /// R6 — the two stderr substrings, asserted verbatim by the scenarios. `nil` when
+    /// The two stderr substrings, asserted verbatim by the scenarios. `nil` when
     /// the header is absent, empty, or a plain `delay-seconds` at or below the 3 600 s ceiling.
     /// Quotes the header's TRIMMED ORIGINAL TEXT rather than a parsed number, so a 40-digit value
     /// renders as what was received rather than as `Int.max` — through `DebugLog.display`, since
@@ -67,21 +67,21 @@ enum Backoff {
         return "Retry-After: \(DebugLog.display(trimmed)) exceeds the 3600 s ceiling and is clamped to 3600 s"
     }
 
-    /// R1-R3, R7-R10, the whole composition, in order:
+    /// The whole composition, in order:
     ///
-    /// 1. the step governing THIS wait, with `<= 0` read as `firstStepMS` (R3's zero rule) and
+    /// 1. the step governing THIS wait, with `<= 0` read as `firstStepMS` and
     ///    clamped to the ceiling;
     /// 2. jitter clamped into `jitterRange`, without ever trapping on a non-finite value (see the
     ///    note on `clampedJitter` below);
-    /// 3. the backoff's own wait, jittered and ceiling-clamped, floored at 1 ms (R10);
-    /// 4. the header's wait, UNJITTERED (R9) and ceiling-clamped (R5) — `nil` stays `nil`,
-    ///    absent/unparseable is never zero (R4);
-    /// 5. the wait actually taken is the LATER of the two floors (R1);
+    /// 3. the backoff's own wait, jittered and ceiling-clamped, floored at 1 ms;
+    /// 4. the header's wait, UNJITTERED and ceiling-clamped — `nil` stays `nil`,
+    ///    absent/unparseable is never zero;
+    /// 5. the wait actually taken is the LATER of the two floors;
     /// 6. a tie is credited to the header, which named it — deterministic, not incidental;
-    /// 7. `answeredAt` is when the ANSWER arrived, never when the request was sent (R7); the
+    /// 7. `answeredAt` is when the ANSWER arrived, never when the request was sent; the
     ///    deadline is the answer plus the wait plus ONE ms, because `Instant` is whole
-    ///    milliseconds and `now()` is `floor(ms)` (R8);
-    /// 8. the step advances regardless of what the header said (R2), doubling and clamping to the
+    ///    milliseconds and `now()` is `floor(ms)`;
+    /// 8. the step advances regardless of what the header said, doubling and clamping to the
     ///    ceiling — `step` is already clamped, so the multiply cannot overflow.
     static func next(
         currentStepMS: Int,

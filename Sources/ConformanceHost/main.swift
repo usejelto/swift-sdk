@@ -20,7 +20,7 @@ func writeReply(_ reply: [String: Any]) {
 
 func writeStderrLine(_ message: String) {
     // The only lines this file itself ever writes to stderr: the three fatal-misconfiguration
-    // lines below (each followed by exit(2)) and §5.2's one settle-timeout line. Everything else
+    // lines below (each followed by exit(2)) and the one settle-timeout line. Everything else
     // on stderr is the SDK's own `DebugLog`.
     let data = Data((message + "\n").utf8)
     FileHandle.standardError.write(data)
@@ -72,10 +72,9 @@ if ProcessInfo.processInfo.environment["JELTO_APP_VERSION"] == nil {
 
 // The host and the SDK share ONE clock: `Jelto.conformanceClock` is the engine's own instance,
 // not a private copy. Touching it for the first time here
-// lazily constructs `Engine`, which reads `JELTO_NOW` itself (Engine.swift §2.0) and pins to the
+// lazily constructs `Engine`, which reads `JELTO_NOW` itself and pins to the
 // same value validated below; the explicit `.pin(to:)` call keeps this host's own fatal
-// misconfiguration check — which must run BEFORE anything is committed — in the same shape plan 1
-// left it in.
+// misconfiguration check — which must run BEFORE anything is committed.
 if let now = hostEnvironment.now {
     let trimmed = now.trimmingCharacters(in: .whitespaces)
     guard let parsed = Instant(decimal: trimmed) else {
@@ -85,7 +84,6 @@ if let now = hostEnvironment.now {
     Jelto.conformanceClock.pin(to: parsed)
 }
 
-//
 // Ports refhost/main.go's `tokenize` exactly:
 //   1. Skip runs of spaces and tabs between tokens.
 //   2. A token beginning with `"` runs to the next unescaped `"`; a backslash escapes the next
@@ -154,14 +152,13 @@ func tokenize(_ line: String) -> [String] {
     return tokens
 }
 
-//
 // `JSONSerialization` would re-render `{"n":29.90}` as `29.9`, destroying the exact `Double`
 // round-trip `WireValue.number` exists to preserve. This scanner never
 // parses a number into a `Double`/`Int`/`NSNumber`/`Decimal` at any point: it captures the run of
 // `[-+.0-9eE]` characters and hands the literal straight through — `Grammar.isJSONNumberLiteral`,
-// inside the SDK, is what later judges whether it is legal (spec/sdk-conformance.md §5's own
-// wording). `nil` means the token is not a well-formed JSON object; that is the ONE new condition
-// this host may answer `ok:false` to.
+// inside the SDK, is what later judges whether it is legal. `nil` means the token is not a
+// well-formed JSON object; that is the ONE condition this parser adds that the host may answer
+// `ok:false` to.
 
 private let byteQuote = UInt8(ascii: "\"")
 private let byteBackslash = UInt8(ascii: "\\")
@@ -356,7 +353,7 @@ func scanProps(_ text: String) -> [String: WireValue]? {
                 guard matchLiteral("false") else { return nil }
                 result[key] = .bool(false)
             case UInt8(ascii: "n"):
-                // `null` -> the key is dropped; `WireValue` has no case for it (§5.0).
+                // `null` -> the key is dropped; `WireValue` has no case for it.
                 guard matchLiteral("null") else { return nil }
             case byteOpenBrace:
                 guard skipBalanced(open: byteOpenBrace, close: byteCloseBrace) else { return nil }
@@ -422,7 +419,7 @@ func okReply(_ cmd: String) -> [String: Any] {
 /// `dumpstate`'s reply is assembled by hand as bytes, not through `JSONSerialization`: the
 /// export's instants are decimal STRINGS and re-encoding them through a JSON library that treats
 /// them as text is fine, but the safest way to guarantee no byte moves is to splice the SDK's own
-/// already-serialized `state` object straight in (§5's carve-out).
+/// already-serialized `state` object straight in.
 func writeDumpstateReply() {
     var data = Data("{\"cmd\":\"dumpstate\",\"ok\":true,\"state\":".utf8)
     data.append(Jelto.stateExportJSON())
@@ -492,7 +489,7 @@ while let rawLine = readLine(strippingNewline: true) {
             writeReply(errorReply("setprops", "setprops <json>"))
             break
         }
-        // §8.1 types the API [String: String]; a non-string value has no representation there.
+        // The API types this [String: String]; a non-string value has no representation there.
         var stringProps: [String: String] = [:]
         for (key, value) in scanned {
             if case .string(let s) = value {

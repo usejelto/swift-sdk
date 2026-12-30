@@ -14,7 +14,7 @@ final class DebugLog: @unchecked Sendable {
     private var enabled: Bool
     private let sink: @Sendable (Data) -> Void
 
-    /// Appendix A's public shape: `init(enabled:)` delegates to the sink initialiser with the
+    /// `init(enabled:)` delegates to the sink initialiser with the
     /// default stderr sink, so callers outside this file never see the second initialiser.
     convenience init(enabled: Bool) {
         self.init(enabled: enabled, sink: DebugLog.stderrSink)

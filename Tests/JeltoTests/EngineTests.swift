@@ -14,7 +14,7 @@ final class EngineTests: XCTestCase {
     }
 
     /// Configures the process environment and constructs a fresh `Engine`. `nowMS` pins the
-    /// clock (`Engine.init` reads `JELTO_NOW`'s presence as the pin, per §2.0).
+    /// clock (`Engine.init` reads `JELTO_NOW`'s presence as the pin).
     private func makeEngine(stateDir: URL, nowMS: Int64) -> Engine {
         setenv("JELTO_STATE_DIR", stateDir.path, 1)
         setenv("JELTO_NOW", String(nowMS), 1)
@@ -26,7 +26,7 @@ final class EngineTests: XCTestCase {
         return Engine()
     }
 
-    /// `exportState()` waits on the ready latch (Appendix C) before reading, so this doubles as
+    /// `exportState()` waits on the ready latch before reading, so this doubles as
     /// the deterministic "wait for bootstrap to finish" every test needs.
     private func decodeExport(_ engine: Engine) throws -> [String: Any] {
         let data = engine.exportState()
@@ -65,7 +65,7 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(heartbeatCount(export2), 1) // still exactly one -- no second bootstrap ran.
     }
 
-    // `disable()` gates, and the next `init` re-arms (§8.7 item 18's second half — C18).
+    // `disable()` gates, and the next `init` re-arms (C18).
 
     func testDisableGatesAndReinitReArms() throws {
         let dir = freshDirectory()
@@ -219,7 +219,7 @@ final class EngineTests: XCTestCase {
         XCTAssertEqual(heartbeatCount(export2), baseline + 1) // unchanged: not a change, no heartbeat.
     }
 
-    // The barrier answers before `init` (§3.7 — this test is the behaviour's only coverage).
+    // The barrier answers before `init` (this test is the behaviour's only coverage).
 
     func testBarrierAnswersBeforeInit() throws {
         let dir = freshDirectory()

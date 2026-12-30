@@ -111,7 +111,7 @@ final class EventQueueTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: fileURL.deletingLastPathComponent().path))
     }
 
-    // C6 — the row this slice is for.
+    // C6
 
     func testCapDropsOldestByCountAndBytes() {
         let fileURL = freshFileURL()

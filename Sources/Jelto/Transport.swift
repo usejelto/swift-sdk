@@ -13,8 +13,8 @@ struct Outcome: Sendable {
     var isRetryable: Bool
 }
 
-/// One `URLSession` per `Transport`, process-lifetime, never invalidated — that is deliberate
-/// (§4.1's third trap), not a leak.
+/// One `URLSession` per `Transport`, never invalidated: that is deliberate. `Engine` builds a new
+/// `Transport` when the endpoint changes.
 final class Transport: @unchecked Sendable {
     private let endpoint: URL
     private let mockMode: String?
@@ -67,7 +67,7 @@ final class Transport: @unchecked Sendable {
         // never fires and only this caps the transfer.
         config.timeoutIntervalForResource = resourceTimeout
         // Every byte the SDK writes goes inside JELTO_STATE_DIR. `.ephemeral` is the
-        // WRONG fix here — it keeps an in-memory cache, worse for §8.3 item 11's 2 MB ceiling.
+        // WRONG fix here — it keeps an in-memory cache, worse for the 2 MB RSS ceiling.
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
         config.httpCookieStorage = nil
@@ -81,7 +81,7 @@ final class Transport: @unchecked Sendable {
         let resolvedDelegateQueue = delegateQueue ?? OperationQueue()
         resolvedDelegateQueue.maxConcurrentOperationCount = 1
         // No `underlyingQueue`: delivering the callback onto the queue that is blocked in
-        // `semaphore.wait()` would be a deadlock (§4.1 trap 1).
+        // `semaphore.wait()` would be a deadlock.
 
         self.delegate = transportDelegate
         self.session = URLSession(configuration: config, delegate: transportDelegate, delegateQueue: resolvedDelegateQueue)
@@ -110,7 +110,7 @@ final class Transport: @unchecked Sendable {
         // `httpMaximumConnectionsPerHost`'s one slot for as long as Foundation lets it.
         let task = session.dataTask(with: request)
         // The generation this task belongs to travels WITH the task, read back by the delegate's
-        // callbacks — not stored as a `URLSessionTask` reference in the delegate (§4.1 trap 3).
+        // callbacks — not stored as a `URLSessionTask` reference in the delegate.
         task.taskDescription = String(generation)
         task.resume()
 
@@ -125,9 +125,9 @@ final class Transport: @unchecked Sendable {
         return outcome
     }
 
-    /// R11: a network error, `429` and `503`, and nothing else is retryable. A `static func`
+    /// A network error, `429` and `503`, and nothing else is retryable. A `static func`
     /// rather than an inline expression so `BackoffTests` can assert the whole of wire §2a's
-    /// status list under `swift test` (§4.4 C).
+    /// status list under `swift test`.
     static func isRetryable(status: Int, isNetworkError: Bool) -> Bool {
         isNetworkError || status == 429 || status == 503
     }
@@ -154,7 +154,7 @@ private final class OutcomeBox: @unchecked Sendable {
 }
 
 /// One delegate object serves every request on the session, so its state must be unambiguously
-/// owned by exactly one request at a time (§4.1, "The delegate's per-request state"). A separate
+/// owned by exactly one request at a time. A separate
 /// small `final class`, not `Transport` itself, so `session -> delegate` does not point back into
 /// a retain cycle.
 ///

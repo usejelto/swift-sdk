@@ -150,7 +150,7 @@ final class WireTests: XCTestCase {
         XCTAssertFalse(Grammar.isAppSlug(""))
         XCTAssertFalse(Grammar.isJSONNumberLiteral(""))
 
-        // isClientVersion's total-length clause (round-2 note 1).
+        // isClientVersion's total-length clause.
         XCTAssertTrue(Grammar.isClientVersion(String(repeating: "a", count: 24) + "/1.0.0")) // 30 total
         XCTAssertFalse(Grammar.isClientVersion(String(repeating: "a", count: 27) + "/1.0.0")) // 33 total
     }

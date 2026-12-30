@@ -94,7 +94,7 @@ final class EventQueue: @unchecked Sendable {
     private let fileURL: URL
     private let tmpFileURL: URL
 
-    // Stored properties (§4.3). Only these are touched by `…Locked` helpers.
+    // Stored properties. Only these are touched by `…Locked` helpers.
 
     /// Keep events and encoded byte counts, not encoded copies, to avoid doubling queue memory.
     private var entries: [(event: QueuedEvent, lineBytes: Int)] = []
@@ -252,7 +252,7 @@ final class EventQueue: @unchecked Sendable {
         loadLocked(pendingTransitionID: pendingTransitionID)
     }
 
-    /// §8.7 item 18's queue half: closes and nils the handle, empties the mirror, removes the
+    /// The queue half of `disable()`: closes and nils the handle, empties the mirror, removes the
     /// file and its compaction temp file. A later `append` reopens lazily, so `disable()` then
     /// `init()` re-arms with no further wiring.
     func delete() {
@@ -386,7 +386,7 @@ final class EventQueue: @unchecked Sendable {
     }
 
     /// A line that decodes as neither record type, or whose `t` fails `Instant(decimal:)`, is
-    /// skipped (§4.2) — a torn event line costs that event, nothing else. So is one that decodes
+    /// skipped — a torn event line costs that event, nothing else. So is one that decodes
     /// cleanly but fails the SAME grammar `WireGate`/`Grammar` enforce on the way IN — a `queue.jsonl`
     /// on disk is not trusted input, and a tampered `n`, a `.number` literal that is not RFC 8259
     /// (the exact hole `Wire.swift`'s `appendJSONValue` writes raw), or a `context.platform` outside
@@ -443,7 +443,7 @@ final class EventQueue: @unchecked Sendable {
         return Grammar.isPlatformOS(context.platform.os) && Grammar.isPlatformArch(context.platform.arch)
     }
 
-    /// The only whole-file write in this file, triggered after a head advance or after `load()`.
+    /// Triggered after a head advance or after `load()`.
     /// A crash mid-compaction leaves the old file, which still replays to the same live set,
     /// because the swap is atomic (`FileManager.replaceItemAt`).
     private func considerCompactionLocked() {

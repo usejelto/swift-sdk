@@ -92,7 +92,7 @@ final class BackoffTests: XCTestCase {
         }
     }
 
-    /// D2 — `currentStepMS` of 0 and -1 behave identically (§3 R3's zero rule).
+    /// D2 — `currentStepMS` of 0 and -1 behave identically (the zero rule).
     func testNextZeroAndNegativeStepIdentical() {
         let zero = Backoff.next(currentStepMS: 0, header: nil, answeredAt: answeredAt, jitter: 1.0)
         let negative = Backoff.next(currentStepMS: -1, header: nil, answeredAt: answeredAt, jitter: 1.0)
@@ -100,7 +100,7 @@ final class BackoffTests: XCTestCase {
         XCTAssertEqual(zero.nextStepMS, negative.nextStepMS)
     }
 
-    /// D3 — the step advances regardless (R2).
+    /// D3 — the step advances regardless.
     func testNextStepAdvancesRegardless() {
         let headers: [String?] = [nil, "", "1", "0", "9999", "soon"]
         for header in headers {
@@ -109,7 +109,7 @@ final class BackoffTests: XCTestCase {
         }
     }
 
-    /// D4 — the header never shortens (R2). C8c arm D's tenth refusal.
+    /// D4 — the header never shortens. C8c arm D's tenth refusal.
     func testNextHeaderNeverShortens() {
         let r = Backoff.next(currentStepMS: 512_000, header: "1", answeredAt: answeredAt, jitter: 0.8)
         XCTAssertEqual(r.waitMS, 409_600)
@@ -122,14 +122,14 @@ final class BackoffTests: XCTestCase {
         XCTAssertEqual(r.waitMS, 800)
     }
 
-    /// D6 — unparseable is absent, never zero (R4). C8c arm C's `no_request_before_s: 0.7`.
+    /// D6 — unparseable is absent, never zero. C8c arm C's `no_request_before_s: 0.7`.
     func testNextUnparseableIsAbsentNeverZero() {
         let r = Backoff.next(currentStepMS: 0, header: "soon", answeredAt: answeredAt, jitter: 0.8)
         XCTAssertEqual(r.waitMS, 800)
         XCTAssertGreaterThanOrEqual(r.waitMS, 700)
     }
 
-    /// D7 — clamped (R5). C8c arm A's `backoff_step_ms: "2000"`.
+    /// D7 — clamped. C8c arm A's `backoff_step_ms: "2000"`.
     func testNextHeaderClamped() {
         let r = Backoff.next(currentStepMS: 0, header: "9999", answeredAt: answeredAt, jitter: 1.0)
         XCTAssertEqual(r.waitMS, 3_600_000)
@@ -138,14 +138,14 @@ final class BackoffTests: XCTestCase {
         XCTAssertEqual(r.deadline, answeredAt.adding(3_600_001))
     }
 
-    /// D8 — the backoff's own ceiling survives jitter (R10).
+    /// D8 — the backoff's own ceiling survives jitter.
     func testNextBackoffCeilingSurvivesJitter() {
         let r = Backoff.next(currentStepMS: 3_600_000, header: nil, answeredAt: answeredAt, jitter: 1.2)
         XCTAssertEqual(r.waitMS, 3_600_000)
         XCTAssertEqual(r.nextStepMS, 3_600_000)
     }
 
-    /// D9 — jitter is clamped, and a non-finite jitter does not trap (R9, note 3).
+    /// D9 — jitter is clamped, and a non-finite jitter does not trap.
     func testNextJitterClampedAndNonFiniteDoesNotTrap() {
         let atTop = Backoff.next(currentStepMS: 0, header: nil, answeredAt: answeredAt, jitter: 1.2)
         let over = Backoff.next(currentStepMS: 0, header: nil, answeredAt: answeredAt, jitter: 5.0)
@@ -163,7 +163,7 @@ final class BackoffTests: XCTestCase {
         XCTAssertEqual(nan.waitMS, identity.waitMS)
     }
 
-    /// D10 — the header is never jittered (R9). C8b arm A's `tolerance_pct: 5`.
+    /// D10 — the header is never jittered. C8b arm A's `tolerance_pct: 5`.
     func testNextHeaderNeverJittered() {
         let low = Backoff.next(currentStepMS: 1_000, header: "20", answeredAt: answeredAt, jitter: 0.8)
         let high = Backoff.next(currentStepMS: 1_000, header: "20", answeredAt: answeredAt, jitter: 1.2)
@@ -171,7 +171,7 @@ final class BackoffTests: XCTestCase {
         XCTAssertEqual(high.waitMS, 20_000)
     }
 
-    /// D11 — the deadline is the answer plus the wait plus one (R7, R8), as a property over a
+    /// D11 — the deadline is the answer plus the wait plus one, as a property over a
     /// representative slice of the table, computed from the returned `waitMS`.
     func testNextDeadlineIsAnswerPlusWaitPlusOne() {
         let cases: [(step: Int, header: String?, jitter: Double)] = [
@@ -186,7 +186,7 @@ final class BackoffTests: XCTestCase {
         }
     }
 
-    /// D12, note 11 — a tie is credited to the header: the exact case where
+    /// D12 — a tie is credited to the header: the exact case where
     /// `headerWait == backoffWait == 2_000`.
     func testNextTieCreditedToHeader() {
         let r = Backoff.next(currentStepMS: 2_000, header: "2", answeredAt: answeredAt, jitter: 1.0)
@@ -262,7 +262,7 @@ final class BackoffTests: XCTestCase {
     }
 
     /// C8 arm 1 / C8c arm B and C: no usable header, `expect_s: [1, 2]` / `[1, 2, 4]`. `nil`,
-    /// `""` and `"soon"` must all produce the identical list — that equality IS R4.
+    /// `""` and `"soon"` must all produce the identical list — absent and unparseable are the same.
     func testWalkNoUsableHeader() {
         let expectS: [Double] = [1, 2, 4]
         let headers: [String?] = [nil, "", "soon"]
@@ -313,7 +313,7 @@ final class BackoffTests: XCTestCase {
 
     /// C8 arm 4: the schedule survives a process boundary. There is no process to restart in a
     /// unit test; this asserts `next` is a pure function of the STORED step, which is what makes
-    /// the restart work in plan 5.
+    /// a restart work.
     func testWalkSurvivesProcessBoundary() {
         for jitter in [0.8, 1.0, 1.2] {
             let r = Backoff.next(currentStepMS: 8_000, header: nil, answeredAt: answeredAt, jitter: jitter)

@@ -236,7 +236,7 @@ final class StoreTests: XCTestCase {
     }
 }
 
-/// `PersistedState` is not `Equatable` in the target itself (Appendix A does not ask for it);
+/// `PersistedState` is not `Equatable` in the target itself;
 /// this is a plain comparison helper for the test file, not a retroactive conformance — an
 /// explicit `==` witness for `Equatable` declared from a different module (the test target, via
 /// `@testable import`) must be `public` to satisfy the protocol, which an internal type cannot be.

@@ -58,8 +58,8 @@ final class Engine: @unchecked Sendable {
     private var initFlushAt: Instant?
     private var trackFlushAt: Instant?
     private var pending = false
-    private var wakeScheduled = false // the wake mark — coalescing (§2.3)
-    private var timerGeneration: UInt64 = 0 // the real-clock timer's generation (§2.3)
+    private var wakeScheduled = false // the wake mark — coalescing
+    private var timerGeneration: UInt64 = 0 // the real-clock timer's generation
 
     // Only dispatchQueue accesses the wake timer; lock guards timerGeneration.
     private var wakeTimer: DispatchSourceTimer?
@@ -70,12 +70,12 @@ final class Engine: @unchecked Sendable {
     private var dayTimerTargetMS: Int64?
     private var timeZoneToken: Int32? // the time zone change subscription; dispatchQueue only.
 
-    // The ready latch (§2.1). Reset on every fresh start and every re-arm.
+    // The ready latch. Reset on every fresh start and every re-arm.
 
     private let readyCondition = NSCondition()
     private var isReady = false // guarded by `readyCondition`, not `lock`
 
-    // The idle barrier (§3.7). `idleWant` under its own dedicated `NSLock`; `idleAck`
+    // The idle barrier. `idleWant` under its own dedicated `NSLock`; `idleAck`
     // under its own `NSCondition`, since a waiter needs to be woken and `NSLock` cannot do that.
 
     private let idleLock = NSLock()
@@ -183,7 +183,7 @@ final class Engine: @unchecked Sendable {
         readyCondition.unlock()
     }
 
-    /// Reads the latch without waiting on it (§2.3): the pump must never block on a channel it
+    /// Reads the latch without waiting on it: the pump must never block on a channel it
     /// does not own.
     private func bootstrapped() -> Bool {
         readyCondition.lock()
@@ -191,7 +191,7 @@ final class Engine: @unchecked Sendable {
         return isReady
     }
 
-    /// The gate on every public call (§2.1). `false` before `init` (C5) and `false` after
+    /// The gate on every public call. `false` before `init` (C5) and `false` after
     /// `disable()` until the next `init` (C18).
     private func awaitReady() -> Bool {
         admissionGeneration(allowIdentityChange: true) != nil
@@ -312,8 +312,7 @@ final class Engine: @unchecked Sendable {
 
     /// Reuse the process-lifetime URLSession across disable/re-init, but rebuild it when the
     /// endpoint differs from the one it was actually built with — reads
-    /// `transportEndpoint` fresh under `lock` on every call rather than the old unsynchronized
-    /// read. Called only on `dispatchQueue`.
+    /// `transportEndpoint` fresh under `lock` on every call. Called only on `dispatchQueue`.
     private func transport() -> Transport {
         lock.lock()
         // `initialize` already refused to start when this is `nil`; the fallback below is
@@ -473,7 +472,7 @@ final class Engine: @unchecked Sendable {
         if shouldQuit { return }
 
         // Read the barrier before the clock: observing a published barrier must also observe
-        // the preceding clock advance (conformance/TODO.md §5).
+        // the preceding clock advance.
         let barrier = observeBarrier()
         let now = clock.now()
         let (next, acted) = step(now)
@@ -507,12 +506,12 @@ final class Engine: @unchecked Sendable {
     }
 
     /// The mark is cleared BEFORE `tick()` calls `observeBarrier()` — load-bearing, not a
-    /// formatting choice (§2.3). Cleared first, a `notify()` arriving while this tick runs —
+    /// formatting choice. Cleared first, a `notify()` arriving while this tick runs —
     /// including the one `openBarrier()` issues — finds the mark clear and schedules a further
     /// tick, which the serial queue runs next and which therefore observes the NEW `want`.
     /// Cleared after `tick()`, that `notify()` would be swallowed as a duplicate while this tick
     /// already read a stale `want`, and the barrier would be acknowledged for a question asked
-    /// after it was observed — TODO §5's failure, invisible to `event_names` either way.
+    /// after it was observed, a failure invisible to `event_names` either way.
     private func runTick() {
         lock.lock()
         wakeScheduled = false
@@ -770,7 +769,7 @@ final class Engine: @unchecked Sendable {
 
     private func sendBatch(_ now: Instant) {
         let snapshot = snapshotForSend(selectBatch: true)
-        // §3.0: no platform, nothing sent — unreachable on any build this SDK ships for.
+        // No platform, nothing sent — unreachable on any build this SDK ships for.
         guard let platform = snapshot.platform else { return }
 
         let queued = snapshot.queued
@@ -791,7 +790,7 @@ final class Engine: @unchecked Sendable {
         let outcome = postOverride?(body) ?? transport().post(body)
         let answeredAt = clock.now() // AFTER the response — both floors run from the answer.
 
-        guard !isDisabledNow() else { return } // §3.0: a wipe raced this send.
+        guard !isDisabledNow() else { return } // A wipe raced this send.
 
         if outcome.isRetryable {
             applyBackoff(answeredAt: answeredAt, outcome: outcome)
@@ -835,7 +834,7 @@ final class Engine: @unchecked Sendable {
     /// Not enqueued; never enters the queue.
     private func sendProbe(_ now: Instant) {
         let snapshot = snapshotForSend()
-        guard let platform = snapshot.platform else { return } // §3.0.
+        guard let platform = snapshot.platform else { return }
 
         let probe = QueuedEvent(
             id: Identifiers.uuidV7(at: now), name: "heartbeat", t: now, props: nil, isHeartbeat: true, context: eventContext()
@@ -1091,7 +1090,7 @@ final class Engine: @unchecked Sendable {
         notify()
     }
 
-    /// §8.7 item 18. `queue.delete()` FIRST, `store.wipe()` SECOND — `EventQueue` holds an open
+    /// `queue.delete()` FIRST, `store.wipe()` SECOND — `EventQueue` holds an open
     /// append handle `Store.wipe()` does not and cannot close.
     func disable() {
         guard let generation = admissionGeneration(allowIdentityChange: true) else { return }
@@ -1125,8 +1124,8 @@ final class Engine: @unchecked Sendable {
         notify()
     }
 
-    /// §8.3 item 7's best-effort flush, bounded. The two numbers are ceilings on pathological
-    /// paths, not a sum the healthy path pays (§3.6).
+    /// Best-effort flush, bounded. The two numbers are ceilings on pathological
+    /// paths, not a sum the healthy path pays.
     func terminate() {
         lock.lock()
         let isStarted = started
@@ -1160,7 +1159,7 @@ final class Engine: @unchecked Sendable {
         _ = semaphore.wait(timeout: .now() + 2)
     }
 
-    // The idle barrier (§3.7). `internal`; `Jelto.swift` is the only `@_spi(Conformance)`
+    // The idle barrier. `internal`; `Jelto.swift` is the only `@_spi(Conformance)`
     // surface for these.
 
     func openBarrier() -> UInt64 {

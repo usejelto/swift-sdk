@@ -60,7 +60,7 @@ enum Grammar {
     }
 
     /// `^[a-z0-9_.-]+$` — no upper bound in the grammar itself; the 64-scalar cap on `reason` is
-    /// `WireGate.onboarding`'s to enforce (§4.4), not this predicate's.
+    /// `WireGate.onboarding`'s to enforce, not this predicate's.
     static func isOnboardingReason(_ s: String) -> Bool {
         matchesUnbounded(s, min: 1) {
             isLowerAlpha($0) || isDigit($0) || $0 == 0x5F || $0 == 0x2E || $0 == 0x2D
@@ -68,7 +68,7 @@ enum Grammar {
     }
 
     /// `^[a-z]+/[0-9A-Za-z.+-]{1,24}$`, **and** the whole value must be <= 32 unicode scalars
-    /// total (round-2 note 1): `[a-z]+` alone is unbounded, so the pattern alone does not cap it.
+    /// total: `[a-z]+` alone is unbounded, so the pattern alone does not cap it.
     static func isClientVersion(_ s: String) -> Bool {
         let scalars = Array(s.unicodeScalars)
         guard scalars.count <= 32 else { return false }
@@ -281,14 +281,13 @@ struct Platform: Sendable, Codable {
 
 
 /// Validate-and-log entry points. A refusal costs the whole **event**, not the field, and writes
-/// exactly one line from the table below. No function here re-validates what `Envelope.event`
+/// exactly one line. No function here re-validates what `Envelope.event`
 /// then trusts; gating is this file's job, at the call site where a log line has a meaning.
 enum WireGate {
     /// One check, one message: `Grammar.isEventName` fails -> the name may not be sent. Nothing
-    /// else — the struck schema-shadow refusals (reserved web/app names, a malformed
-    /// `onboarding:` tail) are not this function's job; the schema's web-surface rules apply only
-    /// `if s == "web"`, so an app event legitimately named e.g. `install` validates fine and it is
-    /// the *server* that answers `unknown_event`.
+    /// else — the schema's web-surface rules apply only `if s == "web"`, so an app event
+    /// legitimately named e.g. `install` validates fine and it is the *server* that answers
+    /// `unknown_event`.
     static func eventName(_ name: String, log: DebugLog) -> String? {
         guard Grammar.isEventName(name) else {
             log.log("drop event \(DebugLog.display(name)): spec/wire-v1.md §3 `n` is ^[a-z0-9_:.-]{1,64}$")
@@ -298,10 +297,8 @@ enum WireGate {
     }
 
     /// `nil` or empty props -> `true`. Otherwise, over the props sorted by key so the *first*
-    /// failure logged is deterministic, in this order: the total count; every key's grammar; every
-    /// string value's length; every number value's literal. There is no fifth check — the struck
-    /// `status`-required rule for a raw `track` into the `onboarding:` namespace is not this
-    /// function's job.
+    /// failure logged is deterministic, in this order: `install_origin`; the total count; every
+    /// key's grammar; every string value's length; every number value's literal.
     static func validateTrackProps(_ props: [String: WireValue]?, eventName: String, log: DebugLog) -> Bool {
         guard let props, !props.isEmpty else { return true }
 
@@ -348,8 +345,8 @@ enum WireGate {
         return true
     }
 
-    /// §8.1's sugar, and the trap C20 exercises. Returns `("onboarding:" + step, props)` and does
-    /// nothing else: no extra key, no `i`, no timestamp, no marker, no ordering difference — the
+    /// The `onboarding` sugar, and the trap C20 exercises. Returns `("onboarding:" + step, props)`
+    /// and does nothing else: no extra key, no `i`, no timestamp, no marker, no ordering difference — the
     /// runner's congruence check compares an onboarding event against a `track` of the same name
     /// and props field by field.
     static func onboarding(step: String, status: String, reason: String?, log: DebugLog) -> (name: String, props: [String: WireValue])? {
@@ -580,9 +577,9 @@ enum Envelope {
     /// bytes actually sent, not on an estimate. Walks `events` in order, appending while both
     /// `used < 100` and the running body length (prefix included) plus this event's contribution
     /// stays within `maxBodyBytes`. On the first event that does not fit, **breaks** — never
-    /// skips it and continues, because `used` is a *prefix* count the caller feeds to
-    /// `queue.remove(used)`. If not even the first event fits, returns `(Data(), 0)`; the caller
-    /// must not post an empty body.
+    /// skips it and continues, because `used` is a *prefix* count: the caller removes the
+    /// first `used` events from the queue by id. If not even the first event fits, returns
+    /// `(Data(), 0)`; the caller must not post an empty body.
     static func envelope(productKey: String, events: [Data]) -> (body: Data, used: Int) {
         var body = Data()
         body.append(contentsOf: Array("{\"v\":1,\"p\":".utf8))

@@ -3,7 +3,6 @@
 // - every limb is below 1,000,000,000;
 // - zero has an empty magnitude, otherwise the highest limb is nonzero;
 // - zero is never negative.
-// No instant is converted through floating point.
 @_spi(Conformance) public struct Instant: Equatable, Comparable, CustomStringConvertible, Sendable {
     // Keep representation private so callers cannot create negative zero and break synthesized equality.
     private var negative: Bool

@@ -162,8 +162,6 @@ private struct StoredState: Codable {
         consecutiveRefusals = try c.decodeIfPresent(Int.self, forKey: .consecutiveRefusals) ?? empty.consecutiveRefusals
     }
 
-    // Synthesised is fine for encoding: every field is present, so there is nothing for
-    // synthesis to get wrong the way the decoder can.
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encodeIfPresent(lastAppVersion, forKey: .lastAppVersion)
@@ -239,8 +237,8 @@ final class Store: @unchecked Sendable {
         return state
     }
 
-    /// Mutates and persists under one lock, so a crash between the two is the only way they can
-    /// disagree. Every I/O failure is swallowed. Returns the state after mutation.
+    /// Mutates and persists under one lock. A crash between the two, or a failed write, can leave
+    /// them disagreeing: every I/O failure is swallowed. Returns the state after mutation.
     @discardableResult
     func update(_ mutate: (inout PersistedState) -> Void) -> PersistedState {
         lock.lock()

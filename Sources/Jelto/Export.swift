@@ -91,7 +91,7 @@ struct StateExport: Encodable {
     }
 
     /// The `state` object's bytes; the host splices them into its reply line. On the encode
-    /// failure that cannot happen for a struct of `String`/`Int`/`Bool` (§8.3 item 10), returns
+    /// failure that cannot happen for a struct of `String`/`Int`/`Bool`, returns
     /// `{}` rather than throwing into the host.
     func jsonData() -> Data {
         let encoder = JSONEncoder()

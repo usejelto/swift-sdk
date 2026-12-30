@@ -22,7 +22,7 @@ public enum Jelto {
         engine.setProps(props)
     }
 
-    /// §4.0: the customer's entry point. Swift *values*, not JSON text — a `Double` spelled
+    /// The customer's entry point. Swift *values*, not JSON text — a `Double` spelled
     /// `29.90` IS `29.9`, the literal was consumed by the compiler, and rendering from the value
     /// is the only thing available. Converts and calls `Engine.track(name:props:)` directly —
     /// the SAME function the SPI overload below calls, which is the "one gate" C20's congruence
@@ -67,7 +67,7 @@ public enum Jelto {
         engine.disable()
     }
 
-    /// §8.7 item 17 names `Jelto.debug = true` explicitly. Initial value is `JELTO_DEBUG == "1"`,
+    /// Initial value is `JELTO_DEBUG == "1"`,
     /// read once at `Engine`'s construction.
     public static var debug: Bool {
         get { engine.log.isEnabled }

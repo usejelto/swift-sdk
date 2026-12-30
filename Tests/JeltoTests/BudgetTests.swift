@@ -44,7 +44,6 @@ final class BudgetTests: XCTestCase {
         return UInt64(info.resident_size) / 1024
     }
 
-    //
     // The baseline is sampled AFTER `initialize` has bootstrapped (`exportState()` waits on the
     // ready latch), so the figure is what the SDK itself holds once running — the subject of the
     // 2 MB RSS ceiling — rather than what the Swift runtime costs to start.
@@ -69,8 +68,7 @@ final class BudgetTests: XCTestCase {
         // is discharged, whether the assertion below passes or not.
         print("BudgetTests.testRSSDeltaBudget: baseline=\(baselineKB) KiB after=\(afterKB) KiB delta=\(deltaKB) KiB (ceiling 2048 KiB)")
 
-        // If the budget does not hold, report the measured number and stop — the ceiling is
-        // set by the spec, not this test.
+        // The ceiling is set by the spec, not this test.
         XCTAssertLessThanOrEqual(
             deltaKB, 2_048,
             "RSS delta \(deltaKB) KiB (baseline \(baselineKB) KiB, after \(afterKB) KiB) exceeds the 2 MB ceiling (the SDK's memory and latency budget)"
@@ -104,8 +102,7 @@ final class BudgetTests: XCTestCase {
         // is discharged, whether the assertion below passes or not.
         print("BudgetTests.testPerTrackP99Budget: iterations=\(iterations) track_p99_us=\(p99US) (ceiling 1000 us)")
 
-        // If the budget does not hold, report the measured number and stop — the ceiling is
-        // set by the spec, not this test.
+        // The ceiling is set by the spec, not this test.
         XCTAssertLessThanOrEqual(
             p99US, 1_000,
             "track p99 \(p99US) us exceeds the 1 ms ceiling (the SDK's memory and latency budget)"
