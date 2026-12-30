@@ -18,6 +18,7 @@ final class EngineTests: XCTestCase {
     private func makeEngine(stateDir: URL, nowMS: Int64) -> Engine {
         setenv("JELTO_STATE_DIR", stateDir.path, 1)
         setenv("JELTO_NOW", String(nowMS), 1)
+        setenv("TZ", "UTC", 1) // the zone of the machine running the tests must not decide the local day.
         setenv("JELTO_ENDPOINT", "http://127.0.0.1:1/v1/e", 1) // a closed port; nothing leaves the machine.
         unsetenv("JELTO_DEBUG")
         unsetenv("JELTO_MOCK")

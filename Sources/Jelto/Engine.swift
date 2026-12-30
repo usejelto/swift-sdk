@@ -1,4 +1,5 @@
 import Foundation
+import notify
 
 // All SDK work runs on one serial utility queue. Synchronous API fields use lock;
 // readyCondition holds the bootstrap latch, read on every call and re-armed by `initialize`;
@@ -37,6 +38,9 @@ final class Engine: @unchecked Sendable {
     private var versionObserved = false
     private var observationTime: Instant?
     private var installEnqueuedThisRun = false // dispatchQueue owns scheduling, including final refusals.
+    // The queued install was last answered `stopped`. It then waits for the probe, or for a batch
+    // something else causes, instead of asking for a request of its own. dispatchQueue only.
+    private var installHeld = false
     private let dispatchQueue: DispatchQueue
 
     // Fields the synchronous API reads, all guarded by `lock`
@@ -60,10 +64,11 @@ final class Engine: @unchecked Sendable {
     // Only dispatchQueue accesses the wake timer; lock guards timerGeneration.
     private var wakeTimer: DispatchSourceTimer?
 
-    // The UTC-midnight wake (the daily heartbeat, C3b) and the instant, in milliseconds, it is
-    // armed for. Only dispatchQueue accesses either.
+    // The wake for the next UTC or local midnight (the daily heartbeat, C3b) and the instant, in
+    // milliseconds, it is armed for. Only dispatchQueue accesses either.
     private var dayTimer: DispatchSourceTimer?
     private var dayTimerTargetMS: Int64?
+    private var timeZoneToken: Int32? // the time zone change subscription; dispatchQueue only.
 
     // The ready latch (§2.1). Reset on every fresh start and every re-arm.
 
@@ -335,6 +340,7 @@ final class Engine: @unchecked Sendable {
         _ = store.load()
         eventQueue.load(pendingTransitionID: store.get().pendingUpdate?.id)
         installEnqueuedThisRun = eventQueue.contains(name: "install")
+        installHeld = false
 
         // Platform detection stays off the caller's thread; unsupported platforms are gated at send time.
         let detectedPlatform = Platform.detect(appVersion: appVersionOverride, slug: gatedSlug, log: log)
@@ -374,13 +380,15 @@ final class Engine: @unchecked Sendable {
         _ = observeVersion()
 
         // Persist the heartbeat day before enqueueing so same-day initialization sends no duplicate (C3).
-        let today = now.utcDayIndex.description
-        if stateAfterInstall.lastHeartbeatDay != today {
-            store.update { state in state.lastHeartbeatDay = today }
+        let today = clock.heartbeatDays(at: now)
+        if stateAfterInstall.heartbeatDue(on: today) {
+            store.update { $0.recordHeartbeat(on: today) }
             let heartbeat = QueuedEvent(
                 id: Identifiers.uuidV7(at: now), name: "heartbeat", t: now, props: nil, isHeartbeat: true, context: eventContext()
             )
             eventQueue.append(heartbeat)
+        } else if stateAfterInstall.lastHeartbeatLocalDay == nil {
+            store.update { $0.recordHeartbeat(on: today) }
         }
 
         beforeReady?()
@@ -535,7 +543,7 @@ final class Engine: @unchecked Sendable {
         timer.resume()
     }
 
-    /// The daily heartbeat, C3b: wake for the next UTC midnight on the WALL clock. The wake
+    /// The daily heartbeat, C3b: wake for the next UTC or local midnight on the WALL clock. The wake
     /// timer above counts `DispatchTime`, which stops while the Mac sleeps, so a midnight armed on
     /// it fires as many hours late as the machine slept, and a Mac asleep from 23:00 to 08:00
     /// would never see one. A `wallDeadline` keeps counting through sleep and fires on wake once
@@ -548,9 +556,8 @@ final class Engine: @unchecked Sendable {
         lock.unlock()
         guard active, let nowMS = Int64(now.description) else { return }
 
-        let dayMS: Int64 = 86_400_000
-        let today = nowMS >= 0 ? nowMS / dayMS : (nowMS - dayMS + 1) / dayMS // floor, as utcDayIndex
-        let targetMS = (today + 1) * dayMS
+        observeTimeZoneChanges()
+        let targetMS = clock.nextDayChangeMS(after: nowMS)
         guard dayTimerTargetMS != targetMS else { return }
 
         dayTimer?.cancel()
@@ -569,6 +576,17 @@ final class Engine: @unchecked Sendable {
         dayTimer = timer
         dayTimerTargetMS = targetMS
         timer.resume()
+    }
+
+    /// Moving to another time zone can change the local day at once and always moves the next local
+    /// midnight, so the system's change notification runs a tick, which checks the day and re-arms.
+    private func observeTimeZoneChanges() {
+        guard timeZoneToken == nil else { return }
+        var token: Int32 = 0
+        let status = notify_register_dispatch("com.apple.system.timezone", &token, dispatchQueue) { [weak self] _ in
+            self?.tick()
+        }
+        if status == UInt32(NOTIFY_STATUS_OK) { timeZoneToken = token }
     }
 
     private func firedTimer(generation: UInt64) {
@@ -636,9 +654,9 @@ final class Engine: @unchecked Sendable {
         // races bootstrap's own check into a second heartbeat for one day. Enqueued before the
         // stop and retry gates, which govern sending, never queueing. An empty day (after
         // `reset()`) differs from today, so a rotated identity heartbeats too.
-        let today = now.utcDayIndex.description
-        if bootstrapped(), state.lastHeartbeatDay != today {
-            store.update { $0.lastHeartbeatDay = today }
+        let today = clock.heartbeatDays(at: now)
+        if bootstrapped(), state.heartbeatDue(on: today) {
+            store.update { $0.recordHeartbeat(on: today) }
             let heartbeat = QueuedEvent(
                 id: Identifiers.uuidV7(at: now), name: "heartbeat", t: now, props: nil, isHeartbeat: true, context: eventContext()
             )
@@ -781,16 +799,21 @@ final class Engine: @unchecked Sendable {
         }
 
         if outcome.status == 202 {
-            eventQueue.remove(ids: Set(queued.prefix(used).map(\.id)))
-            let hadInstall = queued.prefix(used).contains { $0.name == "install" }
-            if hadInstall {
-                store.update { $0.installClaimed = true }
+            let stopped = applyAccepted(answeredAt: answeredAt, outcome: outcome, isProbe: false)
+            var settled = Set<String>()
+            for (index, event) in queued.prefix(used).enumerated() {
+                if event.name == "install" {
+                    // A stopped install was not stored, and the same event is accepted once the
+                    // stop ends, so it stays queued and unclaimed.
+                    installHeld = stopped.contains(index)
+                    if installHeld { continue }
+                    store.update { $0.installClaimed = true }
+                }
+                settled.insert(event.id)
             }
-            applyAccepted(answeredAt: answeredAt, outcome: outcome)
+            eventQueue.remove(ids: settled)
             clearBackoff()
-            lock.lock()
-            pending = eventQueue.count > 0 // a queue longer than one batch drains without a new trigger.
-            lock.unlock()
+            drainQueue()
             return
         }
 
@@ -798,9 +821,14 @@ final class Engine: @unchecked Sendable {
         finalRefusal(outcome)
         eventQueue.remove(ids: Set(queued.prefix(used).map(\.id)))
         clearBackoff()
+        drainQueue()
+    }
+
+    /// A queue longer than one batch drains without a new trigger. A held install does not count.
+    private func drainQueue() {
         lock.lock()
-        pending = eventQueue.count > 0
-        lock.unlock()
+        defer { lock.unlock() }
+        pending = eventQueue.count > (installHeld && eventQueue.contains(name: "install") ? 1 : 0)
     }
 
     /// wire §8's MUST: one `heartbeat`, alone in its batch, before anything the queue is holding.
@@ -835,7 +863,11 @@ final class Engine: @unchecked Sendable {
         }
 
         if outcome.status == 202 {
-            applyAccepted(answeredAt: answeredAt, outcome: outcome)
+            // The probe answers for the install that waited on it.
+            let stopped = applyAccepted(answeredAt: answeredAt, outcome: outcome, isProbe: true).contains(0)
+            let waited = installHeld
+            installHeld = stopped
+            if waited, !stopped { drainQueue() }
             clearBackoff()
             // Clear the probe only if the switch did not come straight back on.
             if store.get().stopUntil == nil {
@@ -885,17 +917,19 @@ final class Engine: @unchecked Sendable {
         }
     }
 
-    /// A `202` body: wire §6's `rejected`, wire §8's `stop`.
-    private func applyAccepted(answeredAt: Instant, outcome: Outcome) {
+    /// A `202` body: wire §6's `rejected`, wire §8's `stop`. Returns the batch indexes rejected as
+    /// `stopped`.
+    private func applyAccepted(answeredAt: Instant, outcome: Outcome, isProbe: Bool) -> Set<Int> {
         guard let parsed = ServerResponse.parse(outcome.body) else {
             log.log("202 with a body that is not JSON")
-            return
+            return []
         }
         for rejection in parsed.rejected {
             let fieldSuffix = rejection.field.map { " (\(DebugLog.display($0)))" } ?? ""
             log.log("event \(rejection.index) rejected: \(DebugLog.display(rejection.reason))\(fieldSuffix) (spec/wire-v1.md §6)")
         }
-        guard let stop = parsed.stop else { return }
+        let stopped = Set(parsed.rejected.filter { $0.reason == "stopped" }.map(\.index))
+        guard let stop = parsed.stop else { return stopped }
 
         // Positive match on the one scope this client answers to, not a negative match on the
         // one scope it happens to know about today: wire §10 only ever
@@ -905,12 +939,15 @@ final class Engine: @unchecked Sendable {
         // quoting, and C16b's conformance scenario pins the exact unquoted wording.
         guard stop.scope == "app" else {
             log.log("ignoring a stop scoped to \(stop.scope) (spec/wire-v1.md §8; this client is s=app)")
-            return
+            return stopped
         }
 
-        if stop.until < answeredAt {
+        if !(answeredAt < stop.until) {
             // C16 checks this diagnostic to verify the mock and host clocks are aligned.
             log.log("stop until \(stop.until.description) is already past (now \(answeredAt.description))")
+            // The probe is owed once per stop. Owing another for its own answer would never end on
+            // a device whose clock runs ahead.
+            if isProbe { return stopped }
         }
 
         // wire §8 (rev 0.26): a client MUST NOT park for more than 30 days past the moment it
@@ -927,6 +964,7 @@ final class Engine: @unchecked Sendable {
             s.stopProbeDue = true
         }
         log.log("kill switch: no request until \(until.description) ms, scope \(stop.scope) (spec/wire-v1.md §8)")
+        return stopped
     }
 
     private func finalRefusal(_ outcome: Outcome) {
@@ -1026,12 +1064,14 @@ final class Engine: @unchecked Sendable {
                 state.installDueAt = now
                 state.installFirstTry = nil
                 state.lastHeartbeatDay = nil
+                state.lastHeartbeatLocalDay = nil
                 state.lastAppVersion = Platform.observedAppVersion(appVersionOverride)
                 state.pendingUpdate = nil
             })
         else { return }
         versionObserved = true
         installEnqueuedThisRun = eventQueue.contains(name: "install")
+        installHeld = false
         identityGeneration += 1
         installIDValue = newID
     }
@@ -1076,6 +1116,7 @@ final class Engine: @unchecked Sendable {
             store.wipe()
             versionObserved = false
             installEnqueuedThisRun = false
+            installHeld = false
             wiped.signal()
         }
         lock.unlock()

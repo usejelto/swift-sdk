@@ -38,6 +38,24 @@ final class EventQueueTests: XCTestCase {
         XCTAssertEqual(restored.count, 1_000)
     }
 
+    func testRemovalAroundAKeptEventSurvivesReload() {
+        let fileURL = freshFileURL()
+        defer { removeQuietly(fileURL) }
+        let queue = EventQueue(fileURL: fileURL)
+        for name in ["heartbeat", "install", "x", "unsent"] { queue.append(event(name, ms: 0)) }
+        let install = queue.head(2)[1]
+        queue.remove(ids: Set(queue.head(3).map(\.id)).subtracting([install.id]))
+        XCTAssertEqual(queue.head(10).map(\.name), ["unsent", "install"])
+
+        let restored = EventQueue(fileURL: fileURL)
+        restored.load()
+        XCTAssertEqual(restored.head(10).map(\.name), ["unsent", "install"])
+        XCTAssertEqual(restored.head(10).last?.id, install.id)
+        XCTAssertEqual(restored.byteCount, queue.byteCount)
+        restored.remove(ids: Set(restored.head(10).map(\.id)))
+        XCTAssertEqual(restored.byteCount, 0)
+    }
+
     func testDiscardedTransitionReceiptSurvivesEmptyQueueCompaction() {
         let fileURL = freshFileURL()
         defer { removeQuietly(fileURL) }

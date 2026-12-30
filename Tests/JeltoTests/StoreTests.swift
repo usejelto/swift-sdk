@@ -39,6 +39,7 @@ final class StoreTests: XCTestCase {
         store1.update { s in
             s.installID = "install-abc"
             s.lastHeartbeatDay = "19345"
+            s.lastHeartbeatLocalDay = "19344"
             s.installClaimed = true
             s.installDueAt = bigInstant
             s.installFirstTry = negativeInstant
@@ -55,6 +56,7 @@ final class StoreTests: XCTestCase {
 
         XCTAssertEqual(loaded.installID, "install-abc")
         XCTAssertEqual(loaded.lastHeartbeatDay, "19345")
+        XCTAssertEqual(loaded.lastHeartbeatLocalDay, "19344")
         XCTAssertTrue(loaded.installClaimed)
         XCTAssertEqual(loaded.installDueAt?.description, "99999999999999999999")
         XCTAssertEqual(loaded.installFirstTry?.description, "-14256000000")
@@ -181,7 +183,7 @@ final class StoreTests: XCTestCase {
         XCTAssertTrue(text.contains("\"queue\":{\"bytes\":0,\"events\":[]}"), text)
 
         for absentKey in [
-            "last_heartbeat_day", "install_due_at", "install_first_try",
+            "last_heartbeat_day", "last_heartbeat_local_day", "install_due_at", "install_first_try",
             "install_props", "backoff_step_ms", "backoff_next_at", "stop_until",
         ] {
             XCTAssertFalse(text.contains("\"\(absentKey)\":"), "\(absentKey) should be absent in \(text)")
@@ -192,6 +194,7 @@ final class StoreTests: XCTestCase {
         var state = PersistedState()
         state.installID = "install-abc"
         state.lastHeartbeatDay = "19345"
+        state.lastHeartbeatLocalDay = "19344"
         state.installClaimed = true
         state.installDueAt = Instant(decimal: "99999999999999999999")!
         state.installFirstTry = Instant(decimal: "-14256000000")!
@@ -221,6 +224,7 @@ final class StoreTests: XCTestCase {
         XCTAssertTrue(text.contains("\"backoff_next_at\":\"99999999999999999999\""), text)
         XCTAssertTrue(text.contains("\"stop_until\":\"-14256000000\""), text)
         XCTAssertTrue(text.contains("\"last_heartbeat_day\":\"19345\""), text)
+        XCTAssertTrue(text.contains("\"last_heartbeat_local_day\":\"19344\""), text)
 
         XCTAssertTrue(text.contains("\"install_props\":{\"license\":\"paid\"}"), text)
 
@@ -239,6 +243,7 @@ final class StoreTests: XCTestCase {
 private func statesEqual(_ lhs: PersistedState, _ rhs: PersistedState) -> Bool {
     lhs.installID == rhs.installID
         && lhs.lastHeartbeatDay == rhs.lastHeartbeatDay
+        && lhs.lastHeartbeatLocalDay == rhs.lastHeartbeatLocalDay
         && lhs.installClaimed == rhs.installClaimed
         && lhs.installDueAt == rhs.installDueAt
         && lhs.installFirstTry == rhs.installFirstTry

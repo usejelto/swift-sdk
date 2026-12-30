@@ -42,6 +42,7 @@ struct StateExport: Encodable {
         case installID = "install_id"
         case installOrigin = "install_origin"
         case lastHeartbeatDay = "last_heartbeat_day"
+        case lastHeartbeatLocalDay = "last_heartbeat_local_day"
         case installClaimed = "install_claimed"
         case installDueAt = "install_due_at"
         case installFirstTry = "install_first_try"
@@ -63,6 +64,7 @@ struct StateExport: Encodable {
         if let day = state.lastHeartbeatDay {
             try c.encode(day, forKey: .lastHeartbeatDay) // already a decimal string
         }
+        try c.encodeIfPresent(state.lastHeartbeatLocalDay, forKey: .lastHeartbeatLocalDay)
         try c.encode(state.installClaimed, forKey: .installClaimed) // always, a bool
         if let dueAt = state.installDueAt {
             try c.encode(dueAt.description, forKey: .installDueAt)

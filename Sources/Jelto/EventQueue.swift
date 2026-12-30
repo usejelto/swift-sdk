@@ -208,12 +208,14 @@ final class EventQueue: @unchecked Sendable {
     /// The sent batch may have been partly evicted while its POST was in flight.
     /// Only its surviving IDs can be acknowledged. FIFO insertion/eviction means
     /// those survivors are still a prefix; a newly enqueued update cannot be removed.
+    /// The file can only drop a prefix, so an event the caller keeps out of the middle of the
+    /// batch is written again behind it, in the same write as the ack.
     func remove(ids: Set<String>) {
         lock.lock()
         defer { lock.unlock() }
-        let take = entries.prefix { ids.contains($0.event.id) }.count
-        guard take > 0 else { return }
-        dropAndAckLocked(take)
+        guard let last = entries.lastIndex(where: { ids.contains($0.event.id) }) else { return }
+        let kept = entries[...last].filter { !ids.contains($0.event.id) }.map(\.event)
+        dropAndAckLocked(last + 1, keeping: kept)
         considerCompactionLocked()
     }
 
@@ -291,7 +293,7 @@ final class EventQueue: @unchecked Sendable {
         return dropped
     }
 
-    private func dropAndAckLocked(_ n: Int) {
+    private func dropAndAckLocked(_ n: Int, keeping kept: [QueuedEvent] = []) {
         guard n > 0, !entries.isEmpty else { return }
         let take = min(n, entries.count)
         var removedBytes = 0
@@ -302,9 +304,16 @@ final class EventQueue: @unchecked Sendable {
         liveBytes -= removedBytes
         deadBytes += removedBytes
 
-        let (line, ackBytes) = encodeAckLine(take)
+        let (ackLine, ackBytes) = encodeAckLine(take)
         deadBytes += ackBytes
-        writeLineLocked(line)
+        var lines = [ackLine]
+        for event in kept {
+            let (line, bytes) = encodeEventLine(event)
+            entries.append((event: event, lineBytes: bytes))
+            liveBytes += bytes
+            lines.append(line)
+        }
+        writeLineLocked(lines.joined(separator: "\n"))
     }
 
     /// Replay acks without writing another ack. Recompute deadBytes after replay and trimming.

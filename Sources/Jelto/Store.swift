@@ -44,6 +44,7 @@ struct PersistedState: Sendable {
     var installID: String = ""
     var installOrigin: String? = nil
     var lastHeartbeatDay: String? = nil
+    var lastHeartbeatLocalDay: String? = nil
     var installClaimed: Bool = false
     var installDueAt: Instant? = nil
     var installFirstTry: Instant? = nil
@@ -57,6 +58,17 @@ struct PersistedState: Sendable {
     var consecutiveRefusals: Int = 0
 
     init() {}
+
+    /// A state written before the local day was kept has no local key. That counts as the same
+    /// local day, so updating the SDK alone sends no extra heartbeat.
+    func heartbeatDue(on days: HeartbeatDays) -> Bool {
+        lastHeartbeatDay != days.utc || (lastHeartbeatLocalDay ?? days.local) != days.local
+    }
+
+    mutating func recordHeartbeat(on days: HeartbeatDays) {
+        lastHeartbeatDay = days.utc
+        lastHeartbeatLocalDay = days.local
+    }
 }
 
 /// The plist DTO. Every `Instant`-valued field becomes a decimal `String`; everything else is
@@ -69,6 +81,7 @@ private struct StoredState: Codable {
     var installID: String
     var installOrigin: String?
     var lastHeartbeatDay: String?
+    var lastHeartbeatLocalDay: String?
     var installClaimed: Bool
     var installDueAt: String?
     var installFirstTry: String?
@@ -85,6 +98,7 @@ private struct StoredState: Codable {
         installID = state.installID
         installOrigin = state.installOrigin
         lastHeartbeatDay = state.lastHeartbeatDay
+        lastHeartbeatLocalDay = state.lastHeartbeatLocalDay
         installClaimed = state.installClaimed
         installDueAt = state.installDueAt?.description
         installFirstTry = state.installFirstTry?.description
@@ -105,6 +119,7 @@ private struct StoredState: Codable {
         s.installID = installID
         s.installOrigin = installOrigin.map { Jelto.InstallOrigin(rawValue: $0)?.rawValue ?? "unknown" }
         s.lastHeartbeatDay = lastHeartbeatDay
+        s.lastHeartbeatLocalDay = lastHeartbeatLocalDay
         s.installClaimed = installClaimed
         s.installDueAt = installDueAt.flatMap { Instant(decimal: $0) }
         s.installFirstTry = installFirstTry.flatMap { Instant(decimal: $0) }
@@ -119,7 +134,7 @@ private struct StoredState: Codable {
 
     private enum CodingKeys: String, CodingKey {
         case lastAppVersion, pendingUpdate
-        case installID, installOrigin, lastHeartbeatDay, installClaimed, installDueAt, installFirstTry
+        case installID, installOrigin, lastHeartbeatDay, lastHeartbeatLocalDay, installClaimed, installDueAt, installFirstTry
         case installProps, backoffStepMS, backoffNextAt, stopUntil, stopProbeDue
         case consecutiveRefusals
     }
@@ -135,6 +150,7 @@ private struct StoredState: Codable {
         installID = try c.decodeIfPresent(String.self, forKey: .installID) ?? empty.installID
         installOrigin = try c.decodeIfPresent(String.self, forKey: .installOrigin)
         lastHeartbeatDay = try c.decodeIfPresent(String.self, forKey: .lastHeartbeatDay)
+        lastHeartbeatLocalDay = try c.decodeIfPresent(String.self, forKey: .lastHeartbeatLocalDay)
         installClaimed = try c.decodeIfPresent(Bool.self, forKey: .installClaimed) ?? empty.installClaimed
         installDueAt = try c.decodeIfPresent(String.self, forKey: .installDueAt)
         installFirstTry = try c.decodeIfPresent(String.self, forKey: .installFirstTry)
@@ -155,6 +171,7 @@ private struct StoredState: Codable {
         try c.encode(installID, forKey: .installID)
         try c.encodeIfPresent(installOrigin, forKey: .installOrigin)
         try c.encodeIfPresent(lastHeartbeatDay, forKey: .lastHeartbeatDay)
+        try c.encodeIfPresent(lastHeartbeatLocalDay, forKey: .lastHeartbeatLocalDay)
         try c.encode(installClaimed, forKey: .installClaimed)
         try c.encodeIfPresent(installDueAt, forKey: .installDueAt)
         try c.encodeIfPresent(installFirstTry, forKey: .installFirstTry)
