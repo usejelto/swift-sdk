@@ -2,7 +2,7 @@
   "name": "swift-release-tools",
   "version": "0.1.2",
   "producer": "contracts",
-  "producer_commit": "27995499ab9e4d3af00a2c49050d56518796080c",
+  "producer_commit": "e9d31705813a2f45d5ff1c5a191249de6c5ca2f9",
   "files": {
     "release.py": {
       "source": "release.py",
