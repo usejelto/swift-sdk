@@ -2,8 +2,8 @@
   "component": "swift",
   "repository": "usejelto/swift-sdk",
   "contracts": {
-    "version": "0.1.8",
-    "url": "https://github.com/usejelto/contracts/releases/download/v0.1.8/jelto-contracts-0.1.8.zip",
-    "sha256": "880047191f9b3aa2852d196843910165a71860fc972706589eb69e10b08d641f"
+    "version": "0.1.11",
+    "url": "https://github.com/usejelto/contracts/releases/download/v0.1.11/jelto-contracts-0.1.11.zip",
+    "sha256": "184d8a096726aa2c73aefa815811c021a7fae72f8f44868b3cfd51e5442195ee"
   }
 }
